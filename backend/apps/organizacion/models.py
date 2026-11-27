@@ -11,6 +11,10 @@ from django.db.models import Q
 
 from apps.dominio.escritura import ModeloDominio
 
+# Datos iniciales (migración 0002): para equipos cuyo usuario o empresa reales no se conocen.
+CODIGO_EMPRESA_DESCONOCIDA = "DESCONOCIDA"
+NOMBRE_PERSONA_DESCONOCIDA = "Desconocido"
+
 
 def normalizar_rut(valor: str | None) -> str | None:
     """Quita puntos y espacios y pasa la K a mayúscula: `12.345.678-k` -> `12345678-K`."""

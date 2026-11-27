@@ -50,6 +50,11 @@ Cada hito termina con un commit propio. Las pruebas usan solo el fixture transac
 - [x] 5.3 Agregar la prueba AST que detecta accesos directos fuera de `dominio/` y `migrations/` (design D9), con archivo y línea en el mensaje. Verificar: pasa sobre el código actual y falla sobre un archivo de ejemplo con `Equipo._todos.all()` creado dentro de la prueba.
 - [x] 5.4 Commit del hito "capa de consulta". Verificar: lint, formato y `pytest` en verde.
 
+## 6. Datos iniciales
+
+- [x] 6.1 Agregar `CODIGO_EMPRESA_DESCONOCIDA` y `NOMBRE_PERSONA_DESCONOCIDA` en `organizacion.models`, y la migración de datos `organizacion/0002_datos_iniciales` según design D11 (idempotente, con reverso nulo). Verificar con pruebas de los escenarios "Base recién migrada", "Migración repetida" (ejecutando de nuevo la función de la migración) y "Equipo con usuario desconocido"; además, `migrate organizacion 0001` seguido de `migrate` no duplica los datos.
+- [x] 6.2 Documentar los datos iniciales en `docs/modelo-datos.md` y hacer el commit "datos iniciales". Verificar: lint, formato y `pytest` en verde.
+
 ## Workflow follow-up
 
 - Revisar el cambio y archivarlo con `openspec archive modelo-identidad-empresas-eventos`.

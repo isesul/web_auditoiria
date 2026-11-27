@@ -32,9 +32,11 @@ def test_correo_duplicado():
 
 
 def test_persona_sin_correo_ni_rut():
-    Persona._todos.create(nombre_completo="Ana")
-    Persona._todos.create(nombre_completo="Bruno", correo="", rut="")
-    assert Persona._todos.filter(rut__isnull=True, correo__isnull=True).count() == 2
+    ana = Persona._todos.create(nombre_completo="Ana")
+    bruno = Persona._todos.create(nombre_completo="Bruno", correo="", rut="")
+    for persona in (ana, bruno):
+        persona.refresh_from_db()
+        assert (persona.correo, persona.rut) == (None, None)
 
 
 def test_persona_en_dos_empresas():

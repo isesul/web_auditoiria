@@ -28,6 +28,14 @@ Las personas reciben equipos. No son usuarios del sistema.
 | `correo` | texto, nulo | único si existe; en minúsculas |
 | `rut` | texto, nulo | único si existe; sin puntos y con la K en mayúscula |
 
+### Datos iniciales
+
+La migración `organizacion.0002_datos_iniciales` crea, una sola vez:
+- la empresa `DESCONOCIDA` (nombre y código);
+- la persona `Desconocido`, vinculada a `DESCONOCIDA`.
+
+Sirven para asignar equipos cuyo usuario o empresa reales no se conocen. Sus tres eventos (creación de la empresa, creación de la persona y vínculo) tienen `actor_tipo = sistema` y `actor_detalle = 'datos iniciales (organizacion.0002)'`. En el código se referencian con `CODIGO_EMPRESA_DESCONOCIDA` y `NOMBRE_PERSONA_DESCONOCIDA` de `organizacion.models`.
+
 ### `organizacion_vinculopersonaempresa`
 
 Vínculo muchos a muchos sin vigencia: existe o no existe. Su historia está en los eventos `cambio_vinculo`.

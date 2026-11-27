@@ -46,3 +46,19 @@ Agregar o quitar un vínculo persona-empresa MUST registrar un evento de cambio 
 - **GIVEN** una asignación creada con empresa de uso B
 - **WHEN** se quita el vínculo de la persona con B
 - **THEN** la asignación conserva B como empresa de uso
+
+### Requirement: Datos iniciales para lo desconocido
+Toda base migrada MUST contener la empresa `DESCONOCIDA` (nombre y código `DESCONOCIDA`) y la persona `Desconocido` vinculada a ella, para asignar equipos cuyo usuario o empresa reales no se conocen. MUST crearse una sola vez, con sus eventos registrados por el actor sistema, y repetir la migración MUST NOT duplicarlas.
+
+#### Scenario: Base recién migrada
+- **WHEN** se aplican las migraciones sobre una base vacía
+- **THEN** existen la empresa `DESCONOCIDA` y la persona `Desconocido` vinculada a ella, con un evento de creación para cada una y un evento de vínculo, todos con actor sistema
+
+#### Scenario: Migración repetida
+- **GIVEN** una base que ya tiene los datos iniciales
+- **WHEN** la migración de datos iniciales se ejecuta de nuevo
+- **THEN** sigue habiendo una sola empresa `DESCONOCIDA` y una sola persona `Desconocido`
+
+#### Scenario: Equipo con usuario desconocido
+- **WHEN** se asigna un equipo a `Desconocido` con empresa de uso `DESCONOCIDA`
+- **THEN** la asignación se acepta

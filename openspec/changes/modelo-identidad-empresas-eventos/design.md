@@ -153,6 +153,8 @@ Los saltos (por transacciones revertidas) son aceptables según la spec.
 - Único parcial `(corrige) WHERE forma_correccion = 'anulacion'`: como máximo una anulación por evento.
 - `(equipo, fecha_efectiva)` para el historial.
 
+**Empresas y personas:** crearlas o editarlas también pasa por una operación, que registra un evento `actualizacion_datos` con `datos.entidad` (`empresa` o `persona`), `antes` y `despues`. En la creación, `antes` queda vacío. Esa creación no se anula, igual que un alta; un error se corrige con otra actualización.
+
 **Valores vigentes de un evento:** la capa de consulta los calcula al leer. Son los de la última rectificación, si existe. El evento queda marcado como anulado si tiene una anulación. Como cada rectificación guarda los valores completos y no diferencias, siempre gana la última.
 
 **Alternativa descartada:** una tabla por tipo de evento. Daría más tipado, pero el historial unificado y la inmutabilidad necesitarían un trigger por tabla.
@@ -174,7 +176,7 @@ El `reverse_sql` elimina ambos triggers y la función, así que la migración es
 - `Evento.delete()` y los `update()` y `delete()` del QuerySet siempre lanzan error.
 - El admin de `Evento` usa `has_add/change/delete_permission = False`.
 
-**Pruebas:** UPDATE, DELETE y TRUNCATE con `connection.cursor()` esperan `InternalError`. La modificación desde el ORM espera la excepción de dominio.
+**Pruebas:** UPDATE, DELETE y TRUNCATE con `connection.cursor()` esperan un error de base de datos con el mensaje del trigger. El trigger usa el código `restrict_violation`, que Django reporta como `IntegrityError`. Para que el TRUNCATE choque con el trigger y no con las FK diferidas de Django pendientes en la transacción de prueba, la prueba ejecuta antes `SET CONSTRAINTS ALL IMMEDIATE`. La modificación desde el ORM espera la excepción de dominio.
 
 ### D7. Coherencia temporal y no superposición
 
@@ -225,6 +227,18 @@ Se eligió la empresa de uso por delante de la propietaria porque la propietaria
 
 Todo vive en tablas relacionales con FKs explícitas. `docs/modelo-datos.md` documenta cada tabla y el esquema de `datos` para cada tipo de evento. Con eso, una exportación completa (CSV por tabla o un volcado SQL) puede reconstruir el historial sin código de la aplicación.
 
+### D11. Datos iniciales: empresa DESCONOCIDA y persona Desconocido
+
+**Decisión:** una migración de datos (`organizacion/0002_datos_iniciales`) crea la empresa `DESCONOCIDA`, la persona `Desconocido` y su vínculo. También escribe los tres eventos que habrían dejado las operaciones: dos `actualizacion_datos` de creación y un `cambio_vinculo`. El actor es `sistema`, con el detalle `datos iniciales (organizacion.0002)`.
+
+**Por qué una migración y no un comando:** así los datos existen en toda base migrada, incluida la de pruebas, y el cambio 3 (`importacion-excel`) puede contar con ellos.
+
+**Por qué no llama a `dominio.operaciones`:** las migraciones trabajan con modelos históricos, que no tienen los guardas ni las operaciones del código actual. La migración reproduce la estructura de eventos documentada en `docs/modelo-datos.md`.
+
+**Idempotencia y reversión:** si la empresa `DESCONOCIDA` ya existe, la migración no hace nada. Revertirla tampoco hace nada, porque los eventos no se borran; volver a aplicarla no duplica las filas.
+
+**Referencias en código:** `organizacion.models` expone `CODIGO_EMPRESA_DESCONOCIDA` y `NOMBRE_PERSONA_DESCONOCIDA`, para no repetir los literales.
+
 ## Risks / Trade-offs
 
 - **[Riesgo] El dueño de las tablas puede saltarse el trigger.** Puede hacer `DROP TRIGGER`, `DROP TABLE` o, como superusuario, cambiar `session_replication_role`. → **Mitigación:** el cambio de despliegue debe usar un rol de aplicación que no sea dueño de las tablas y que solo tenga `SELECT, INSERT` sobre `historial_evento`, con las migraciones ejecutadas por otro rol. Queda anotado en `docs/operacion.md`.
@@ -241,6 +255,6 @@ No hay datos previos. Las migraciones siguen el orden de los hitos:
 1. `organizacion`
 2. `inventario` (equipos, identificadores y secuencia).
 3. `historial`, con el trigger.
-4. `inventario` (asignaciones, `btree_gist` y la exclusión).
+4. `inventario` (asignaciones, `btree_gist` y la exclusión) y, en una migración aparte de `historial`, la FK `Evento.asignacion`: en Django cada migración pertenece a una sola app.
 
 Todas son reversibles. La reversión de `historial` elimina primero el trigger y luego la tabla.
