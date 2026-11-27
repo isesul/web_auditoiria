@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Registra como hechos con fecha los trabajos realizados sobre un equipo (respaldo de datos, formateo, reparación u otro), con referencia opcional a un ticket de Jira. Así se conserva qué se hizo y cuándo, sin copiar el estado de los tickets.
+Registra como hechos con fecha los trabajos y comentarios sobre un equipo: intervenciones (respaldo de datos, formateo, reparación u otro) y notas libres, como el retiro de piezas de un equipo de baja. Ambos aceptan una referencia opcional a un ticket de Jira. Así se conserva qué se hizo y cuándo, sin copiar el estado de los tickets.
 
 ## ADDED Requirements
 
@@ -44,4 +44,16 @@ Una intervención MUST NOT cambiar el estado de ciclo de vida del equipo y MUST 
 
 #### Scenario: Intervención sobre equipo de baja
 - **WHEN** se registra una intervención sobre un equipo `de baja`
+- **THEN** el sistema rechaza el registro
+
+### Requirement: Comentarios sobre el equipo
+El sistema MUST permitir registrar un comentario sobre un equipo en cualquier estado, incluido `de baja`. El comentario lleva fecha efectiva, texto libre obligatorio y, de forma opcional, la clave de un ticket de Jira. No distingue tipos de pieza y MUST NOT cambiar el ciclo de vida.
+
+#### Scenario: Retiro de pieza de un equipo de baja
+- **GIVEN** un equipo `de baja`
+- **WHEN** un usuario registra el comentario "Se quita memoria RAM para upgrade de INV-000210" con la clave `STE-123`
+- **THEN** queda un evento de comentario con ese texto y esa clave, y el equipo sigue `de baja`
+
+#### Scenario: Comentario sin texto
+- **WHEN** se registra un comentario con el texto vacío
 - **THEN** el sistema rechaza el registro

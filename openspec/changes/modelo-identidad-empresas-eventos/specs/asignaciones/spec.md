@@ -7,11 +7,32 @@ Registra qué persona tiene cada equipo, desde y hasta cuándo, y para qué empr
 ## ADDED Requirements
 
 ### Requirement: Asignación como entrega física
-Una asignación MUST representar la entrega física de un equipo a una persona. Su fecha efectiva de inicio es el día de la entrega. Crearla MUST cambiar el equipo de `en stock` a `asignado` y MUST registrar un evento de asignación, en la misma transacción.
+Una asignación MUST representar la entrega física de un equipo a una persona. Su fecha efectiva de inicio es el día de la entrega. MUST aceptarse desde cualquier estado del equipo; si el equipo está `de baja`, MUST exigir la clave de un ticket. Crearla MUST dejar el equipo `asignado` y registrar un evento de asignación con el estado previo, en la misma transacción.
 
 #### Scenario: Entrega de equipo
 - **WHEN** un usuario asigna un equipo `en stock` a una persona con fecha efectiva de ayer
-- **THEN** se crea una asignación abierta con inicio ayer, el equipo queda `asignado` y queda un evento de asignación
+- **THEN** se crea una asignación abierta con inicio ayer, el equipo queda `asignado` y el evento de asignación registra `en stock` como estado previo
+
+### Requirement: Cierre inferido de la asignación anterior
+Si se asigna un equipo que tiene una asignación abierta, el sistema MUST cerrar esa asignación con término igual al inicio de la nueva y marcarla como "término inferido", en la misma operación. El evento de asignación MUST registrar qué asignación cerró. El inicio de la nueva MUST NOT ser anterior al de la abierta.
+
+#### Scenario: Devolución nunca avisada
+- **GIVEN** un equipo asignado a Ana desde el 10 de enero, sin devolución registrada
+- **WHEN** un usuario lo asigna a Bruno con fecha efectiva 15 de agosto
+- **THEN** la asignación de Ana queda cerrada al 15 de agosto con término inferido, la de Bruno queda abierta y hay un solo evento de asignación que referencia ambas
+
+#### Scenario: Nueva asignación anterior a la abierta
+- **GIVEN** un equipo asignado a Ana desde el 10 de enero
+- **WHEN** se asigna a Bruno con fecha efectiva 5 de enero
+- **THEN** el sistema rechaza la asignación
+
+### Requirement: Cierre por baja
+Si se da de baja un equipo `asignado`, el sistema MUST cerrar su asignación abierta con la fecha efectiva de la baja y marcarla como cerrada por baja, en la misma operación.
+
+#### Scenario: Equipo robado
+- **GIVEN** un equipo asignado a Ana desde el 10 de enero
+- **WHEN** se da de baja con fecha efectiva 3 de mayo y la clave `STE-202`
+- **THEN** la asignación de Ana queda cerrada al 3 de mayo, marcada como cerrada por baja
 
 ### Requirement: Empresa de uso copiada y validada al crear
 Cada asignación MUST guardar su propia copia de la empresa de uso. Al crearla, el sistema MUST verificar que la persona esté vinculada en ese momento a esa empresa. Después, la asignación MUST NOT depender de los vínculos de la persona.
@@ -52,7 +73,7 @@ Una devolución MUST cerrar la asignación abierta del equipo con su fecha efect
 - **THEN** el sistema rechaza la devolución
 
 ### Requirement: Asignaciones sin borrado
-Una asignación MUST NOT eliminarse. Su fecha de término solo se asigna mediante una devolución y solo se modifica mediante una corrección. Una asignación anulada por corrección MUST conservarse, marcada como anulada.
+Una asignación MUST NOT eliminarse. Su fecha de término solo se asigna mediante una devolución, un cierre inferido o un cierre por baja, y solo se modifica mediante una corrección. Cada asignación cerrada MUST indicar cuál de esas tres formas la cerró. Una asignación anulada por corrección MUST conservarse, marcada como anulada.
 
 #### Scenario: Intento de borrado
 - **WHEN** se intenta eliminar una asignación

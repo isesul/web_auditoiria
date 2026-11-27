@@ -83,7 +83,9 @@ Normalización de valores:
 
 **Asignacion:**
 - `equipo`, `persona`, `empresa_uso` (FK, copiada), `inicio`, `termino` (nulo = abierta), `anulada`, `ticket`.
+- `tipo_cierre`: TextChoices (`devolucion`, `inferido`, `baja`), nulo mientras está abierta.
 - CHECK `termino >= inicio`.
+- CHECK `(termino IS NULL) = (tipo_cierre IS NULL)`: una asignación cerrada siempre dice cómo se cerró.
 
 **Evento:** ver D5.
 
@@ -126,14 +128,21 @@ Los saltos (por transacciones revertidas) son aceptables según la spec.
 - `fecha_efectiva` (`date`) y `fecha_registro` (`timestamptz`, `db_default=Now()`). Ninguna operación acepta la fecha de registro como parámetro.
 - `actor_tipo` (`usuario`, `agente`, `sistema`), `actor_usuario` (FK nula) y `actor_detalle` (texto).
 - `equipo`, `asignacion`, `persona` y `empresa`: FK nulas, todas `PROTECT`.
-- `subtipo`, para intervenciones y para el cambio de ciclo (`preparado`, `baja`).
+- `subtipo`, para intervenciones y para el cambio de ciclo (`preparado`, `baja`, `reingreso`).
 - `ticket`: texto validado con `^[A-Z][A-Z0-9_]*-[0-9]+$`, sin FK.
 - `motivo`: texto.
 - `corrige` (FK a evento, nula) y `forma_correccion` (`rectificacion` o `anulacion`).
 - `datos`: `jsonb` con la información propia de cada tipo:
   - valores antes y después en actualizaciones;
   - identificadores abiertos y cerrados;
-  - valores corregidos completos en rectificaciones.
+  - valores corregidos completos en rectificaciones;
+  - `estado_previo` en asignaciones y cambios de ciclo de vida, para que una anulación sepa a qué estado volver;
+  - `asignacion_cerrada` en asignaciones con cierre inferido y en bajas de equipos asignados, para poder reabrirla si se anulan;
+  - `texto` en comentarios.
+
+**Reglas de la operación, no de la base:**
+- La baja, el reingreso y la asignación de un equipo de baja exigen `ticket`.
+- El comentario exige `datos.texto` no vacío.
 
 **CHECK en la base:**
 - Si `actor_tipo = 'usuario'`, entonces `actor_usuario` no es nulo.
@@ -182,7 +191,9 @@ El rango semiabierto hace que las asignaciones contiguas no choquen, y `termino`
 - en eventos de ciclo de vida, la fecha efectiva no puede ser anterior al último evento de ciclo de vida no anulado del equipo;
 - el término de una asignación no puede ser anterior a su inicio. Esto lo refuerza también el CHECK de la base.
 
-**Correcciones:** una corrección se verifica simulando el estado resultante y aplicando las mismas reglas.
+**Cierre inferido:** dentro de la misma transacción, `asignar` primero cierra la asignación abierta (`termino = inicio` de la nueva, `tipo_cierre = 'inferido'`) y después inserta la nueva. Así los rangos quedan contiguos (`[inicio_anterior, inicio_nuevo)` y `[inicio_nuevo, ∞)`) y la restricción de exclusión se cumple sin excepciones. La baja de un equipo asignado hace lo mismo con `tipo_cierre = 'baja'` y la fecha de la baja.
+
+**Correcciones:** una corrección se verifica simulando el estado resultante y aplicando las mismas reglas. Para reabrir una asignación cerrada por inferencia o por baja, se usa `datos.asignacion_cerrada` del evento anulado: se vuelven a poner en nulo `termino` y `tipo_cierre`.
 
 ### D8. Empresa atribuida al evento
 

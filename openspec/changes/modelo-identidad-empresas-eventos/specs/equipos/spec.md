@@ -96,44 +96,65 @@ Cada equipo MUST tener un estado de identidad: `ok`, `pendiente de revisión` o 
 - **THEN** el sistema rechaza la operación
 
 ### Requirement: Estados del ciclo de vida
-Cada equipo MUST estar en exactamente uno de estos estados: `en stock`, `asignado`, `devuelto` o `de baja`. Un equipo nuevo empieza `en stock`. `De baja` MUST ser terminal. No existen estados de reparación ni de reserva.
+Cada equipo MUST estar en exactamente uno de estos estados: `en stock`, `asignado`, `devuelto` o `de baja`. Un equipo nuevo empieza `en stock`. MUST NOT existir un estado terminal: un equipo de baja puede volver al inventario. No existen estados de reparación ni de reserva.
 
 #### Scenario: Estado inicial
 - **WHEN** se da de alta un equipo
 - **THEN** su estado de ciclo de vida es `en stock`
 
-### Requirement: Transiciones permitidas
-El sistema MUST aceptar solo estas transiciones:
-- `en stock` a `asignado` (asignación);
-- `asignado` a `devuelto` (devolución);
-- `devuelto` a `en stock` (preparación terminada);
-- `en stock` o `devuelto` a `de baja` (baja).
+### Requirement: Transiciones permisivas
+El sistema MUST aceptar estas transiciones, cada una con su evento:
+- asignación: desde cualquier estado a `asignado`;
+- devolución: de `asignado` a `devuelto`;
+- preparación terminada (opcional): de `devuelto` a `en stock`;
+- baja: desde cualquier estado a `de baja`;
+- reingreso: de `de baja` a `en stock`.
 
-Cualquier otra transición MUST rechazarse. Cada transición MUST registrar su evento.
+El sistema MUST rechazar la devolución de un equipo que no está `asignado`.
 
 #### Scenario: Preparación terminada
 - **WHEN** un usuario marca como preparado un equipo `devuelto`
 - **THEN** pasa a `en stock` y queda un evento de cambio de ciclo de vida
 
 #### Scenario: Asignar un equipo devuelto
-- **WHEN** se intenta asignar un equipo en estado `devuelto`
-- **THEN** el sistema rechaza la asignación, porque primero hay que marcar la preparación como terminada
+- **WHEN** se asigna un equipo `devuelto` sin haber marcado su preparación
+- **THEN** la asignación se acepta y el evento registra `devuelto` como estado previo
 
-#### Scenario: Baja de equipo asignado
-- **WHEN** se intenta dar de baja un equipo `asignado`
-- **THEN** el sistema rechaza la baja, porque primero hay que registrar la devolución
-
-#### Scenario: Operar sobre equipo de baja
-- **WHEN** se intenta asignar o devolver un equipo `de baja`
+#### Scenario: Devolver un equipo en stock
+- **WHEN** se intenta registrar la devolución de un equipo `en stock`
 - **THEN** el sistema rechaza la operación
 
-### Requirement: Baja con motivo
-La baja MUST exigir un motivo y una fecha efectiva. Un equipo dado de baja MUST conservar todo su historial y MUST NOT eliminarse.
+### Requirement: Baja con ticket
+La baja MUST exigir una fecha efectiva y la clave del ticket de Jira donde se registran el motivo y el seguimiento. MUST aceptarse desde cualquier estado. Si el equipo estaba `asignado`, su asignación se cierra con la fecha de la baja. Un equipo de baja MUST conservar su historial y MUST NOT eliminarse.
 
-#### Scenario: Baja registrada
-- **WHEN** un usuario da de baja un equipo `en stock` con el motivo "daño irreparable"
-- **THEN** el equipo queda `de baja`, conserva su etiqueta e historial, y queda un evento de cambio de ciclo de vida con el motivo
+#### Scenario: Baja de equipo en stock
+- **WHEN** un usuario da de baja un equipo `en stock` con la clave `STE-101`
+- **THEN** el equipo queda `de baja`, conserva su etiqueta e historial, y queda un evento de cambio de ciclo de vida con `STE-101`
+
+#### Scenario: Robo de equipo asignado
+- **GIVEN** un equipo `asignado` desde el 10 de enero
+- **WHEN** un usuario lo da de baja con fecha efectiva 3 de mayo y la clave `STE-202`
+- **THEN** la asignación queda cerrada al 3 de mayo por baja y el equipo queda `de baja`
+
+#### Scenario: Baja sin ticket
+- **WHEN** se intenta dar de baja un equipo sin clave de ticket
+- **THEN** el sistema rechaza la operación
 
 #### Scenario: Eliminar un equipo
 - **WHEN** se intenta eliminar un equipo
+- **THEN** el sistema rechaza la operación
+
+### Requirement: Recuperación desde baja
+Un equipo `de baja` MUST poder volver al inventario por reingreso a `en stock` o por asignación directa. En ambos casos MUST exigirse la clave de un ticket. El sistema MUST NOT evaluar si el equipo cumple condiciones mínimas: lo decide la persona a partir del historial.
+
+#### Scenario: Reingreso a stock
+- **WHEN** un usuario reingresa un equipo `de baja` con la clave `STE-303`
+- **THEN** el equipo pasa a `en stock` y queda un evento de cambio de ciclo de vida de reingreso con `STE-303`
+
+#### Scenario: Recuperación por asignación
+- **WHEN** un usuario asigna un equipo `de baja` a una persona con la clave `STE-404`
+- **THEN** el equipo pasa a `asignado` y el evento de asignación registra `de baja` como estado previo
+
+#### Scenario: Recuperación sin ticket
+- **WHEN** se intenta reingresar o asignar un equipo `de baja` sin clave de ticket
 - **THEN** el sistema rechaza la operación

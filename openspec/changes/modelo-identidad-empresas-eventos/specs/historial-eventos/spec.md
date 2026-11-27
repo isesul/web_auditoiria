@@ -7,7 +7,7 @@ Mantiene un historial inmutable de todo lo que le ocurre a equipos, asignaciones
 ## ADDED Requirements
 
 ### Requirement: Tipos de evento
-El sistema MUST registrar únicamente estos tipos de evento: alta, actualización de datos, cambio de identificador, cambio de placa, cambio de estado de identidad, asignación, devolución, cambio de ciclo de vida (preparación terminada o baja), intervención, cambio de vínculo y corrección. MUST NOT existir un tipo "entrega" separado de la asignación.
+El sistema MUST registrar únicamente estos tipos de evento: alta, actualización de datos, cambio de identificador, cambio de placa, cambio de estado de identidad, asignación, devolución, cambio de ciclo de vida (preparación terminada, baja o reingreso), intervención, comentario, cambio de vínculo y corrección. MUST NOT existir un tipo "entrega" separado de la asignación.
 
 #### Scenario: Tipo desconocido
 - **WHEN** se intenta registrar un evento con un tipo fuera de la lista
@@ -71,7 +71,7 @@ Todo cambio de estado de equipos, identificadores, asignaciones y vínculos MUST
 - **THEN** la cantidad de eventos aumenta exactamente en uno, del tipo correspondiente
 
 ### Requirement: Coherencia temporal
-La fecha efectiva de un evento de equipo MUST NOT ser anterior a la de su alta. La de un evento que cambia el ciclo de vida (asignación, devolución, cambio de ciclo de vida) MUST NOT ser anterior a la del último evento no anulado de esa clase en el mismo equipo. Las intervenciones y los cambios de identificador pueden registrarse con cualquier fecha posterior al alta.
+La fecha efectiva de un evento de equipo MUST NOT ser anterior a la de su alta. La de un evento que cambia el ciclo de vida (asignación, devolución, cambio de ciclo de vida) MUST NOT ser anterior a la del último evento no anulado de esa clase en el mismo equipo. Las intervenciones, los comentarios y los cambios de identificador pueden registrarse con cualquier fecha posterior al alta.
 
 #### Scenario: Asignación anterior a la última devolución
 - **GIVEN** un equipo devuelto con fecha efectiva 2 de marzo y marcado como preparado con fecha 10 de junio
@@ -143,7 +143,7 @@ Una corrección que dejaría estados incoherentes, fechas que rompen la coherenc
 - **THEN** el sistema rechaza la corrección
 
 ### Requirement: Corrección de alta
-Un evento de alta MUST NOT corregirse. Los datos descriptivos erróneos se arreglan con una actualización de datos. Un equipo dado de alta por error se retira con una baja que indique el motivo.
+Un evento de alta MUST NOT corregirse. Los datos descriptivos erróneos se arreglan con una actualización de datos. Un equipo dado de alta por error se retira con una baja con la clave de su ticket.
 
 #### Scenario: Corregir un alta
 - **WHEN** se intenta registrar una corrección sobre un evento de alta
@@ -171,11 +171,17 @@ Los eventos de cambio de identificador y de cambio de placa MUST admitir solo an
 - **THEN** U2 queda cerrado, U1 queda vigente en un período nuevo y el período original de U1 sigue cerrado
 
 ### Requirement: Corrección de asignación
-Una asignación MUST admitir rectificación de persona, empresa de uso (validada contra los vínculos vigentes al corregir), fecha de inicio y clave de ticket. MUST admitir anulación solo si la asignación sigue abierta: queda marcada como anulada, deja de contar para la superposición y el equipo vuelve a `en stock`.
+Una asignación MUST admitir rectificación de persona, empresa de uso (validada contra los vínculos vigentes al corregir), fecha de inicio y clave de ticket. MUST admitir anulación solo si la asignación sigue abierta: queda marcada como anulada, deja de contar para la superposición y el equipo vuelve a su estado previo. Si la asignación cerró otra por inferencia, esa otra MUST reabrirse.
 
 #### Scenario: Anular asignación abierta
-- **WHEN** se anula la asignación abierta de un equipo
+- **GIVEN** un equipo `en stock` asignado por error
+- **WHEN** se anula esa asignación
 - **THEN** la asignación queda marcada como anulada, deja de contar para la superposición y el equipo vuelve a `en stock`
+
+#### Scenario: Anular asignación con cierre inferido
+- **GIVEN** una asignación a Bruno que cerró por inferencia la asignación de Ana
+- **WHEN** se anula la asignación a Bruno
+- **THEN** la asignación de Ana vuelve a estar abierta y el equipo sigue `asignado` a Ana
 
 #### Scenario: Anular asignación cerrada
 - **GIVEN** una asignación ya cerrada por una devolución
@@ -201,12 +207,21 @@ Una devolución MUST admitir rectificación de su fecha efectiva, respetando la 
 - **THEN** la asignación queda cerrada al 20 de febrero
 
 ### Requirement: Corrección de cambio de ciclo de vida
-Un cambio de ciclo de vida (preparación terminada o baja) MUST admitir rectificación de fecha efectiva y motivo. MUST admitir anulación solo si es el último evento de ciclo de vida no anulado del equipo: el equipo vuelve al estado anterior. Anular una baja es la única forma de sacar un equipo de `de baja`.
+Un cambio de ciclo de vida (preparación terminada, baja o reingreso) MUST admitir rectificación de fecha efectiva y clave de ticket. MUST admitir anulación solo si es el último evento de ciclo de vida no anulado del equipo: el equipo vuelve al estado previo. Si la baja anulada cerró una asignación, esa asignación MUST reabrirse.
 
 #### Scenario: Anular una baja
 - **GIVEN** un equipo dado de baja por error desde `en stock`
 - **WHEN** se anula ese evento de baja
 - **THEN** el equipo vuelve a `en stock`
+
+#### Scenario: Anular la baja de un equipo asignado
+- **GIVEN** un equipo asignado a Ana dado de baja por error, con su asignación cerrada por baja
+- **WHEN** se anula esa baja
+- **THEN** la asignación de Ana vuelve a estar abierta y el equipo vuelve a `asignado`
+
+#### Scenario: Anular un reingreso
+- **WHEN** se anula el último reingreso de un equipo
+- **THEN** el equipo vuelve a `de baja`
 
 ### Requirement: Corrección de intervención
 Una intervención MUST admitir rectificación de subtipo, fecha efectiva, descripción y clave de ticket, y también anulación. Ninguna de las dos tiene efecto en el ciclo de vida.
@@ -214,3 +229,10 @@ Una intervención MUST admitir rectificación de subtipo, fecha efectiva, descri
 #### Scenario: Anular intervención
 - **WHEN** se anula una intervención registrada en el equipo equivocado
 - **THEN** la intervención queda sin efecto en el historial vigente del equipo y el original se conserva
+
+### Requirement: Corrección de comentario
+Un comentario MUST admitir rectificación de texto, fecha efectiva y clave de ticket, y también anulación. Ninguna de las dos tiene efecto en el ciclo de vida.
+
+#### Scenario: Rectificar un comentario
+- **WHEN** se rectifica el texto de un comentario
+- **THEN** el historial muestra el comentario original y su corrección, y el texto vigente es el rectificado
