@@ -4,9 +4,9 @@ Cada hito termina con un commit propio. Las pruebas usan solo el fixture transac
 
 ## 1. Hito: empresas y personas
 
-- [ ] 1.1 Crear la app `apps/organizacion` con `Empresa` (nombre y código únicos), `Persona` (nombre completo; correo y RUT opcionales, únicos si existen) y `VinculoPersonaEmpresa` como through explícito con unicidad `(persona, empresa)`. Usar el manager `_todos` y no `objects` (design D9). Verificar: `makemigrations --check` limpio tras generar la migración y `migrate` aplica sin errores.
-- [ ] 1.2 Escribir pruebas de las restricciones en la base: código de empresa duplicado, RUT y correo duplicados, vínculo repetido y borrado de empresa o persona con vínculos (`PROTECT`). Verificar: `uv run pytest apps/organizacion` pasa.
-- [ ] 1.3 Commit del hito "empresas y personas". Verificar: `ruff check`, `ruff format --check` y `pytest` en verde antes del commit.
+- [x] 1.1 Crear la app `apps/organizacion` con `Empresa` (nombre y código únicos), `Persona` (nombre completo; correo y RUT opcionales, únicos si existen) y `VinculoPersonaEmpresa` como through explícito con unicidad `(persona, empresa)`. Usar el manager `_todos` y no `objects` (design D9). Verificar: `makemigrations --check` limpio tras generar la migración y `migrate` aplica sin errores.
+- [x] 1.2 Escribir pruebas de las restricciones en la base: código de empresa duplicado, RUT y correo duplicados, vínculo repetido y borrado de empresa o persona con vínculos (`PROTECT`). Verificar: `uv run pytest apps/organizacion` pasa.
+- [x] 1.3 Commit del hito "empresas y personas". Verificar: `ruff check`, `ruff format --check` y `pytest` en verde antes del commit.
 
 ## 2. Hito: equipos e identificadores
 
