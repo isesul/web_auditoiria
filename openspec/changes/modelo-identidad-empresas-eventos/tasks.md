@@ -45,10 +45,10 @@ Cada hito termina con un commit propio. Las pruebas usan solo el fixture transac
 
 ## 5. Hito: capa de consulta
 
-- [ ] 5.1 Implementar `dominio.consultas` con `ContextoAcceso`, `contexto_para(usuario, empresas_solicitadas)` y funciones de lectura para equipos, identificadores, personas, asignaciones, eventos e historial (con valores vigentes y marca de anulado). Aplicar las reglas de pertenencia de `acceso-por-empresa`. Verificar con pruebas: lectura sin contexto, contexto global, equipo compartido, equipo sin empresa y persona en dos empresas.
-- [ ] 5.2 Cambiar las operaciones del dominio para que lean mediante `consultas` con contexto de sistema, y el `get_queryset` de los `ModelAdmin` del dominio para que use contexto global. Dejar todo el dominio en solo lectura en el admin. Verificar: `pytest` sigue en verde y una prueba del admin confirma que no hay permisos de escritura en los modelos del dominio.
-- [ ] 5.3 Agregar la prueba AST que detecta accesos directos fuera de `dominio/` y `migrations/` (design D9), con archivo y línea en el mensaje. Verificar: pasa sobre el código actual y falla sobre un archivo de ejemplo con `Equipo._todos.all()` creado dentro de la prueba.
-- [ ] 5.4 Commit del hito "capa de consulta". Verificar: lint, formato y `pytest` en verde.
+- [x] 5.1 Implementar `dominio.consultas` con `ContextoAcceso`, `contexto_para(usuario, empresas_solicitadas)` y funciones de lectura para equipos, identificadores, personas, asignaciones, eventos e historial (con valores vigentes y marca de anulado). Aplicar las reglas de pertenencia de `acceso-por-empresa`. Verificar con pruebas: lectura sin contexto, contexto global, equipo compartido, equipo sin empresa y persona en dos empresas.
+- [x] 5.2 Cambiar las operaciones del dominio para que lean mediante `consultas` con contexto de sistema, y el `get_queryset` de los `ModelAdmin` del dominio para que use contexto global. Dejar todo el dominio en solo lectura en el admin. Verificar: `pytest` sigue en verde y una prueba del admin confirma que no hay permisos de escritura en los modelos del dominio.
+- [x] 5.3 Agregar la prueba AST que detecta accesos directos fuera de `dominio/` y `migrations/` (design D9), con archivo y línea en el mensaje. Verificar: pasa sobre el código actual y falla sobre un archivo de ejemplo con `Equipo._todos.all()` creado dentro de la prueba.
+- [x] 5.4 Commit del hito "capa de consulta". Verificar: lint, formato y `pytest` en verde.
 
 ## Workflow follow-up
 

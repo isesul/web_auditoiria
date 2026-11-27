@@ -37,7 +37,9 @@ from apps.inventario.models import (
 )
 from apps.organizacion.models import Empresa, Persona, VinculoPersonaEmpresa
 
+from . import consultas
 from .actores import Actor
+from .consultas import SISTEMA
 from .errores import OperacionSinEvento, ReglaDeDominio
 from .escritura import habilitar_escritura
 from .etiquetas import siguiente_etiqueta
@@ -164,7 +166,7 @@ def _guardar(obj) -> None:
 
 
 def _bloquear(equipo) -> Equipo:
-    return Equipo._todos.select_for_update().get(pk=equipo.pk)
+    return consultas.equipos(SISTEMA).select_for_update().get(pk=equipo.pk)
 
 
 def _validar_ticket(ticket, *, obligatorio=False) -> str | None:
@@ -179,7 +181,7 @@ def _validar_ticket(ticket, *, obligatorio=False) -> str | None:
 
 
 def _fecha_alta(equipo) -> date | None:
-    alta = Evento._todos.filter(equipo=equipo, tipo=TipoEvento.ALTA).first()
+    alta = consultas.eventos(SISTEMA).filter(equipo=equipo, tipo=TipoEvento.ALTA).first()
     return alta.fecha_efectiva if alta else None
 
 
@@ -205,7 +207,8 @@ def _validar_fecha(fecha, equipo=None, *, ciclo=False) -> None:
 def asignacion_abierta(equipo) -> Asignacion | None:
     """Asignación abierta y no anulada del equipo, bloqueada para modificarla."""
     return (
-        Asignacion._todos.select_for_update()
+        consultas.asignaciones(SISTEMA)
+        .select_for_update()
         .filter(equipo=equipo, termino__isnull=True, anulada=False)
         .first()
     )
@@ -289,7 +292,7 @@ def crear_empresa(*, nombre: str, codigo: str, actor: Actor) -> Empresa:
 
 @operacion
 def actualizar_empresa(empresa: Empresa, *, cambios: dict, actor: Actor) -> Empresa:
-    empresa = Empresa._todos.select_for_update().get(pk=empresa.pk)
+    empresa = consultas.empresas(SISTEMA).select_for_update().get(pk=empresa.pk)
     antes, _ = _aplicar_cambios(empresa, cambios, {"nombre", "codigo"})
     _guardar(empresa)
     antes, despues = _diferencias(empresa, antes)
@@ -331,7 +334,7 @@ def crear_persona(
 
 @operacion
 def actualizar_persona(persona: Persona, *, cambios: dict, actor: Actor) -> Persona:
-    persona = Persona._todos.select_for_update().get(pk=persona.pk)
+    persona = consultas.personas(SISTEMA).select_for_update().get(pk=persona.pk)
     antes, _ = _aplicar_cambios(persona, cambios, {"nombre_completo", "correo", "rut"})
     _guardar(persona)
     antes, despues = _diferencias(persona, antes)
@@ -352,7 +355,7 @@ def vincular(
 ) -> VinculoPersonaEmpresa:
     fecha = fecha_efectiva or hoy()
     _validar_fecha(fecha)
-    if VinculoPersonaEmpresa._todos.filter(persona=persona, empresa=empresa).exists():
+    if consultas.vinculos(SISTEMA).filter(persona=persona, empresa=empresa).exists():
         raise ReglaDeDominio(f"{persona} ya está vinculada a {empresa.codigo}.")
     vinculo = VinculoPersonaEmpresa(persona=persona, empresa=empresa)
     _guardar(vinculo)
@@ -373,7 +376,7 @@ def desvincular(
 ) -> None:
     fecha = fecha_efectiva or hoy()
     _validar_fecha(fecha)
-    eliminados, _ = VinculoPersonaEmpresa._todos.filter(persona=persona, empresa=empresa).delete()
+    eliminados, _ = consultas.vinculos(SISTEMA).filter(persona=persona, empresa=empresa).delete()
     if not eliminados:
         raise ReglaDeDominio(f"{persona} no está vinculada a {empresa.codigo}.")
     registrar_evento(
@@ -410,7 +413,7 @@ def _abrir_identificador(equipo, tipo, valor, desde) -> tuple[IdentificadorObser
         normalizado = normalizar_identificador(tipo, valor)
     except ValorIdentificadorInvalido as error:
         raise ReglaDeDominio(str(error)) from error
-    vigentes = list(IdentificadorObservado._todos.filter(equipo=equipo, tipo=tipo, hasta=None))
+    vigentes = list(consultas.identificadores(SISTEMA).filter(equipo=equipo, tipo=tipo, hasta=None))
     if any(ident.valor == normalizado for ident in vigentes):
         raise ReglaDeDominio(f"{normalizado} ya está vigente en este equipo.")
     cerrados = []
@@ -492,7 +495,11 @@ def actualizar_equipo(equipo: Equipo, *, cambios: dict, fecha_efectiva: date, ac
 def _cambiar_identificadores(equipo, fecha, abrir, cerrar) -> tuple[list, list]:
     abiertos, cerrados = [], []
     for ident_id in cerrar:
-        ident = IdentificadorObservado._todos.filter(equipo=equipo, pk=ident_id, hasta=None).first()
+        ident = (
+            consultas.identificadores(SISTEMA)
+            .filter(equipo=equipo, pk=ident_id, hasta=None)
+            .first()
+        )
         if ident is None:
             raise ReglaDeDominio(f"El identificador {ident_id} no está vigente en este equipo.")
         _cerrar_identificador(ident, fecha)
@@ -688,9 +695,11 @@ def reingresar(equipo: Equipo, *, ticket: str, fecha_efectiva: date, actor: Acto
 
 
 def _validar_empresa_de_uso(persona_id, empresa_id) -> None:
-    if not VinculoPersonaEmpresa._todos.filter(
-        persona_id=persona_id, empresa_id=empresa_id
-    ).exists():
+    if (
+        not consultas.vinculos(SISTEMA)
+        .filter(persona_id=persona_id, empresa_id=empresa_id)
+        .exists()
+    ):
         raise ReglaDeDominio("La persona no está vinculada a la empresa de uso indicada.")
 
 
@@ -873,8 +882,12 @@ def _corregir_actualizacion(original, forma, valores):
         raise ReglaDeDominio(
             "El registro inicial no se anula; corrige sus datos con otra actualización."
         )
-    modelo = {"empresa": Empresa, "persona": Persona, "equipo": Equipo}[datos["entidad"]]
-    obj = modelo._todos.select_for_update().get(pk=datos["id"])
+    consulta = {
+        "empresa": consultas.empresas,
+        "persona": consultas.personas,
+        "equipo": consultas.equipos,
+    }[datos["entidad"]]
+    obj = consulta(SISTEMA).select_for_update().get(pk=datos["id"])
     actuales = {nombre: _valor_campo(obj, nombre) for nombre in datos["despues"]}
     if actuales != datos["despues"]:
         raise ReglaDeDominio(
@@ -898,7 +911,7 @@ def _corregir_estado_identidad(original, forma, valores):
 
 def _corregir_vinculo(original, forma, valores):
     _solo_anulacion(forma)
-    existe = VinculoPersonaEmpresa._todos.filter(persona=original.persona, empresa=original.empresa)
+    existe = consultas.vinculos(SISTEMA).filter(persona=original.persona, empresa=original.empresa)
     if original.datos["operacion"] == "agregar":
         if not existe.exists():
             raise ReglaDeDominio("El vínculo ya no existe.")
@@ -914,13 +927,15 @@ def _corregir_identificadores(original, forma, valores):
     _solo_anulacion(forma)
     equipo, fecha = original.equipo, hoy()
     cerrados, abiertos = [], []
-    for ident in IdentificadorObservado._todos.filter(pk__in=original.datos["abiertos"]):
+    for ident in consultas.identificadores(SISTEMA).filter(pk__in=original.datos["abiertos"]):
         if ident.hasta is not None:
             raise ReglaDeDominio(f"{ident} ya fue cerrado por un evento posterior.")
         _cerrar_identificador(ident, fecha)
         cerrados.append(ident.pk)
-    for ident in IdentificadorObservado._todos.filter(pk__in=original.datos["cerrados"]):
-        vigentes = IdentificadorObservado._todos.filter(equipo=equipo, tipo=ident.tipo, hasta=None)
+    for ident in consultas.identificadores(SISTEMA).filter(pk__in=original.datos["cerrados"]):
+        vigentes = consultas.identificadores(SISTEMA).filter(
+            equipo=equipo, tipo=ident.tipo, hasta=None
+        )
         if ident.tipo != TipoIdentificador.MAC and vigentes.exists():
             raise ReglaDeDominio(f"Ya hay un {ident.get_tipo_display()} vigente distinto.")
         if vigentes.filter(valor=ident.valor).exists():
@@ -941,7 +956,7 @@ RESULTADO_DE_CICLO = {
 
 
 def _reabrir_asignacion(asignacion_id, *, tipo_cierre: str) -> Asignacion:
-    asignacion = Asignacion._todos.select_for_update().get(pk=asignacion_id)
+    asignacion = consultas.asignaciones(SISTEMA).select_for_update().get(pk=asignacion_id)
     if asignacion.anulada or asignacion.tipo_cierre != tipo_cierre:
         raise ReglaDeDominio(
             "La asignación cerrada por este evento ya cambió; no se puede reabrir."
@@ -953,7 +968,7 @@ def _reabrir_asignacion(asignacion_id, *, tipo_cierre: str) -> Asignacion:
 
 
 def _ajustar_termino(asignacion_id, nueva_fecha: date, *, tipo_cierre: str) -> None:
-    asignacion = Asignacion._todos.select_for_update().get(pk=asignacion_id)
+    asignacion = consultas.asignaciones(SISTEMA).select_for_update().get(pk=asignacion_id)
     if asignacion.tipo_cierre != tipo_cierre:
         raise ReglaDeDominio("La asignación cerrada por este evento ya cambió.")
     _cerrar_asignacion(asignacion, nueva_fecha, tipo_cierre)
@@ -1028,7 +1043,7 @@ def _pk(valor):
 
 
 def _corregir_asignacion(original, forma, valores):
-    asignacion = Asignacion._todos.select_for_update().get(pk=original.asignacion_id)
+    asignacion = consultas.asignaciones(SISTEMA).select_for_update().get(pk=original.asignacion_id)
     equipo = original.equipo
     if forma == FormaCorreccion.ANULACION:
         if asignacion.termino is not None:
@@ -1072,7 +1087,7 @@ def _corregir_asignacion(original, forma, valores):
 
 
 def _corregir_devolucion(original, forma, valores):
-    asignacion = Asignacion._todos.select_for_update().get(pk=original.asignacion_id)
+    asignacion = consultas.asignaciones(SISTEMA).select_for_update().get(pk=original.asignacion_id)
     equipo = original.equipo
     if forma == FormaCorreccion.ANULACION:
         if not _es_ultimo_de_ciclo(original) or equipo.estado_ciclo != EstadoCiclo.DEVUELTO:
@@ -1111,7 +1126,7 @@ def corregir(
         raise ReglaDeDominio(f"Forma de corrección desconocida: {forma!r}.")
     if not (motivo or "").strip():
         raise ReglaDeDominio("Toda corrección exige un motivo.")
-    original = Evento._todos.select_for_update().get(pk=evento.pk)
+    original = consultas.eventos(SISTEMA).select_for_update().get(pk=evento.pk)
     if original.tipo == TipoEvento.CORRECCION:
         raise ReglaDeDominio("Una corrección no se corrige; corrige el evento original.")
     if esta_anulado(original):
