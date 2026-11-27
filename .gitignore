@@ -1,0 +1,28 @@
+# Entorno local (secretos)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Estáticos compilados y herramientas descargadas
+backend/static/css/
+backend/staticfiles/
+bin/
+
+# Agente Go
+agent/bin/
+agent/*.exe
+
+# Editores y sistema
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+.DS_Store
