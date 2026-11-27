@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.cuentas",
     "apps.organizacion",
     "apps.inventario",
+    "apps.historial",
 ]
 
 MIDDLEWARE = [

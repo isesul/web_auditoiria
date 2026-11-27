@@ -6,7 +6,7 @@ from django.db.models import ProtectedError
 
 from apps.organizacion.models import Empresa, Persona, VinculoPersonaEmpresa
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("escritura")]
 
 
 def _empresa(codigo="ACME", nombre=None):

@@ -14,7 +14,7 @@ from apps.inventario.models import (
     normalizar_identificador,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("escritura")]
 
 
 def _equipo(**extra):

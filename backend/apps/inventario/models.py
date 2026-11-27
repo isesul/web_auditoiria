@@ -10,6 +10,8 @@ import uuid
 from django.db import models
 from django.db.models import F, Q
 
+from apps.dominio.escritura import ModeloDominio
+
 
 class TipoEquipo(models.TextChoices):
     NOTEBOOK = "notebook", "Notebook"
@@ -33,7 +35,7 @@ class EstadoIdentidad(models.TextChoices):
     DUPLICADO = "duplicado", "Duplicado"
 
 
-class Equipo(models.Model):
+class Equipo(ModeloDominio):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     etiqueta = models.CharField(max_length=20, unique=True, editable=False)
     tipo = models.CharField(max_length=20, choices=TipoEquipo.choices)
@@ -57,8 +59,6 @@ class Equipo(models.Model):
     estado_identidad = models.CharField(
         max_length=20, choices=EstadoIdentidad.choices, default=EstadoIdentidad.OK
     )
-
-    _todos = models.Manager()
 
     class Meta:
         verbose_name = "equipo"
@@ -120,15 +120,13 @@ def normalizar_identificador(tipo: str, valor: str) -> str:
     raise ValorIdentificadorInvalido(f"Tipo de identificador desconocido: {tipo!r}")
 
 
-class IdentificadorObservado(models.Model):
+class IdentificadorObservado(ModeloDominio):
     equipo = models.ForeignKey(Equipo, on_delete=models.PROTECT, related_name="identificadores")
     tipo = models.CharField(max_length=20, choices=TipoIdentificador.choices)
     valor = models.CharField(max_length=200)
     valor_original = models.CharField(max_length=200)
     desde = models.DateField()
     hasta = models.DateField(null=True, blank=True)
-
-    _todos = models.Manager()
 
     class Meta:
         verbose_name = "identificador observado"

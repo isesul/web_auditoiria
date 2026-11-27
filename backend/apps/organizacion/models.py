@@ -9,6 +9,8 @@ import re
 from django.db import models
 from django.db.models import Q
 
+from apps.dominio.escritura import ModeloDominio
+
 
 def normalizar_rut(valor: str | None) -> str | None:
     """Quita puntos y espacios y pasa la K a mayúscula: `12.345.678-k` -> `12345678-K`."""
@@ -25,11 +27,9 @@ def normalizar_correo(valor: str | None) -> str | None:
     return limpio or None
 
 
-class Empresa(models.Model):
+class Empresa(ModeloDominio):
     nombre = models.CharField(max_length=200, unique=True)
     codigo = models.CharField("código", max_length=20, unique=True)
-
-    _todos = models.Manager()
 
     class Meta:
         verbose_name = "empresa"
@@ -44,7 +44,7 @@ class Empresa(models.Model):
         return f"{self.codigo} - {self.nombre}"
 
 
-class Persona(models.Model):
+class Persona(ModeloDominio):
     """Persona que puede recibir equipos. No es un usuario del sistema."""
 
     nombre_completo = models.CharField(max_length=200)
@@ -53,8 +53,6 @@ class Persona(models.Model):
     empresas = models.ManyToManyField(
         Empresa, through="VinculoPersonaEmpresa", related_name="personas"
     )
-
-    _todos = models.Manager()
 
     class Meta:
         verbose_name = "persona"
@@ -77,13 +75,11 @@ class Persona(models.Model):
         super().save(*args, **kwargs)
 
 
-class VinculoPersonaEmpresa(models.Model):
+class VinculoPersonaEmpresa(ModeloDominio):
     """Vínculo simple, sin vigencia: existe o no existe."""
 
     persona = models.ForeignKey(Persona, on_delete=models.PROTECT, related_name="vinculos")
     empresa = models.ForeignKey(Empresa, on_delete=models.PROTECT, related_name="vinculos")
-
-    _todos = models.Manager()
 
     class Meta:
         verbose_name = "vínculo persona-empresa"
