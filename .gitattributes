@@ -1,0 +1,12 @@
+# Todo el texto se guarda y se descarga con LF, sin importar core.autocrlf.
+* text=auto eol=lf
+
+# PowerShell en Windows: CRLF en la copia de trabajo.
+*.ps1 text eol=crlf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.ico binary
+*.exe binary
+*.dump binary
