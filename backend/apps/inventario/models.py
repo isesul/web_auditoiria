@@ -7,8 +7,10 @@ hostname son datos observados con historial (spec `equipos`).
 import re
 import uuid
 
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateRangeField, RangeOperators
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Func, Q, Value
 
 from apps.dominio.escritura import ModeloDominio
 
@@ -156,3 +158,76 @@ class IdentificadorObservado(ModeloDominio):
             self.valor_original = self.valor
         self.valor = normalizar_identificador(self.tipo, self.valor_original)
         super().save(*args, **kwargs)
+
+
+class TipoCierre(models.TextChoices):
+    DEVOLUCION = "devolucion", "Devolución"
+    INFERIDO = "inferido", "Término inferido"
+    BAJA = "baja", "Cierre por baja"
+
+
+class RangoDeFechas(Func):
+    """`daterange(inicio, termino, '[)')`; un término nulo deja el rango abierto."""
+
+    function = "DATERANGE"
+    output_field = DateRangeField()
+
+
+class Asignacion(ModeloDominio):
+    """Entrega física de un equipo a una persona (spec asignaciones, design D2 y D7)."""
+
+    equipo = models.ForeignKey(Equipo, on_delete=models.PROTECT, related_name="asignaciones")
+    persona = models.ForeignKey(
+        "organizacion.Persona", on_delete=models.PROTECT, related_name="asignaciones"
+    )
+    empresa_uso = models.ForeignKey(
+        "organizacion.Empresa",
+        on_delete=models.PROTECT,
+        related_name="asignaciones_de_uso",
+        verbose_name="empresa de uso",
+    )
+    inicio = models.DateField()
+    termino = models.DateField("término", null=True, blank=True)
+    # NULL mientras está abierta; el CHECK de coherencia depende de eso.
+    tipo_cierre = models.CharField(  # noqa: DJ001
+        max_length=15, choices=TipoCierre.choices, null=True, blank=True
+    )
+    anulada = models.BooleanField(default=False)
+    ticket = models.CharField(max_length=50, null=True, blank=True)  # noqa: DJ001
+
+    class Meta:
+        verbose_name = "asignación"
+        verbose_name_plural = "asignaciones"
+        ordering = ["equipo", "inicio", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(termino__isnull=True) | Q(termino__gte=F("inicio")),
+                name="asignacion_termino_posterior_a_inicio",
+            ),
+            models.CheckConstraint(
+                # tipo_cierre IN (...) con NULL da NULL y el CHECK lo aceptaría: se exige NOT NULL.
+                condition=Q(termino__isnull=True, tipo_cierre__isnull=True)
+                | Q(
+                    termino__isnull=False,
+                    tipo_cierre__isnull=False,
+                    tipo_cierre__in=TipoCierre.values,
+                ),
+                name="asignacion_cierre_coherente",
+            ),
+            models.CheckConstraint(
+                condition=Q(ticket__isnull=True) | Q(ticket__regex=r"^[A-Z][A-Z0-9_]*-[0-9]+$"),
+                name="asignacion_ticket_formato",
+            ),
+            ExclusionConstraint(
+                name="asignacion_sin_superposicion",
+                expressions=[
+                    ("equipo", RangeOperators.EQUAL),
+                    (RangoDeFechas("inicio", "termino", Value("[)")), RangeOperators.OVERLAPS),
+                ],
+                condition=Q(anulada=False),
+            ),
+        ]
+
+    def __str__(self) -> str:
+        hasta = self.termino or "…"
+        return f"{self.equipo.etiqueta} → {self.persona} ({self.inicio} – {hasta})"

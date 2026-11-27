@@ -65,6 +65,22 @@ Datos observados del equipo. No son su identidad.
 
 Por equipo hay como máximo un `bios_uuid`, un `serial` y un `hostname` vigentes; las MAC vigentes pueden ser varias. El mismo valor puede estar vigente en dos equipos.
 
+### `inventario_asignacion`
+
+Entrega física de un equipo a una persona. Las asignaciones no se borran.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `equipo_id`, `persona_id` | FK | |
+| `empresa_uso_id` | FK | copia de la empresa de uso al crear la asignación; no depende del vínculo actual |
+| `inicio` | date | día de la entrega |
+| `termino` | date, nulo | nulo mientras está abierta |
+| `tipo_cierre` | texto, nulo | `devolucion`, `inferido` (se asignó a otra persona sin devolución registrada) o `baja`; nulo solo si está abierta |
+| `anulada` | booleano | anulada por corrección; no cuenta para la superposición |
+| `ticket` | texto, nulo | clave de Jira |
+
+Una restricción de exclusión (`btree_gist`) impide que dos asignaciones no anuladas del mismo equipo se superpongan, tomando cada período como `[inicio, termino)`. Una asignación que termina un día y otra que empieza ese mismo día no chocan.
+
 ## Historial: `historial_evento`
 
 La tabla es inmutable: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`.
@@ -79,6 +95,7 @@ La tabla es inmutable: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`.
 | `actor_usuario_id` | FK, nulo | obligatorio si `actor_tipo = usuario` |
 | `actor_detalle` | texto | obligatorio si el actor no es un usuario (por ejemplo, archivo y fila importados) |
 | `equipo_id`, `persona_id`, `empresa_id` | FK, nulos | `empresa_id` es la empresa atribuida, copiada al registrar el evento |
+| `asignacion_id` | FK, nulo | en asignaciones, devoluciones y sus correcciones |
 | `ticket` | texto, nulo | clave de Jira (`PROYECTO-123`); no es FK |
 | `motivo` | texto | obligatorio en correcciones y en cambios de estado de identidad |
 | `corrige_id`, `forma_correccion` | FK, texto | solo en correcciones; `forma_correccion` es `rectificacion` o `anulacion` |
@@ -93,11 +110,13 @@ La tabla es inmutable: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`.
 | `cambio_identificador` | — | `abiertos`, `cerrados` (ids de `identificadorobservado`) |
 | `cambio_placa` | — | igual que `cambio_identificador`; `ticket` es opcional |
 | `cambio_estado_identidad` | — | `anterior`, `nuevo`; el motivo va en `motivo` |
+| `asignacion` | — | `estado_previo` del equipo, `asignacion_cerrada` (id de la asignación cerrada con término inferido, o nulo); `ticket` es obligatorio si el equipo estaba de baja |
+| `devolucion` | — | `estado_previo` (`asignado`); la asignación cerrada va en `asignacion_id` |
 | `cambio_ciclo` | `preparado`, `baja`, `reingreso` | `estado_previo`, `asignacion_cerrada` (id o nulo); `ticket` es obligatorio en `baja` y `reingreso` |
 | `intervencion` | `reparacion`, `respaldo`, `formateo`, `otro` | `descripcion` (obligatoria si el subtipo es `otro`) |
 | `comentario` | — | `texto` |
 | `cambio_vinculo` | — | `operacion` (`agregar` o `quitar`); la persona y la empresa van en sus columnas |
-| `correccion` | — | rectificación: `valores` con los valores corregidos acumulados. Anulación de identificadores: `abiertos` y `cerrados`. Otras anulaciones: vacío. |
+| `correccion` | — | rectificación: `valores` con los valores corregidos acumulados (en asignaciones, `persona` y `empresa_uso` son ids y `fecha_efectiva` es el inicio). Anulación de identificadores: `abiertos` y `cerrados`. Otras anulaciones: vacío. |
 
 ### Valores vigentes de un evento
 

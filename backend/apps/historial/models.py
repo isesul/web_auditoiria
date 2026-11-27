@@ -102,6 +102,13 @@ class Evento(models.Model):
         blank=True,
         related_name="eventos",
     )
+    asignacion = models.ForeignKey(
+        "inventario.Asignacion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="eventos",
+    )
 
     # NULL significa "no aplica"; los CHECK y el índice parcial de anulación dependen de eso.
     ticket = models.CharField(max_length=50, null=True, blank=True)  # noqa: DJ001

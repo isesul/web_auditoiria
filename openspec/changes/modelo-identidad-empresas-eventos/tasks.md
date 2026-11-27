@@ -31,17 +31,17 @@ Cada hito termina con un commit propio. Las pruebas usan solo el fixture transac
 
 ## 4. Hito: asignaciones
 
-- [ ] 4.1 Crear `Asignacion` como `ModeloDominio` según design D2: `tipo_cierre`, CHECK `termino >= inicio`, CHECK de coherencia entre `termino` y `tipo_cierre`, extensión `btree_gist` y `ExclusionConstraint` con condición `anulada = false`. Agregar en la misma migración la FK `Evento.asignacion`. Verificar con pruebas: la inserción superpuesta directa es rechazada por la base; las asignaciones contiguas y las anuladas superpuestas se aceptan; una asignación cerrada sin `tipo_cierre` es rechazada; la migración es reversible.
-- [ ] 4.2 Implementar la operación `asignar` desde cualquier estado: empresa de uso validada contra los vínculos vigentes y copiada; ticket opcional, salvo obligatorio si el equipo está `de baja`; cierre inferido de la asignación abierta (design D7); `estado_previo` y `asignacion_cerrada` en `datos`; coherencia temporal y paso a `asignado`. Verificar con pruebas de los escenarios de `asignaciones` y `equipos`: entrega, empresa no vinculada, vínculo eliminado después, reemplazo con ticket, asignación de un equipo devuelto, devolución nunca avisada, nueva asignación anterior a la abierta, recuperación por asignación y recuperación sin ticket.
-- [ ] 4.3 Implementar la operación `registrar_devolucion` (cierra la asignación abierta con `tipo_cierre = 'devolucion'`, término no anterior al inicio, paso a `devuelto`) y extender la baja a equipos `asignados` (cierre por baja con la fecha de la baja). Verificar con pruebas: devolución registrada tarde (fecha efectiva y de registro distintas), devolución anterior al inicio rechazada, devolución de un equipo en stock rechazada, robo de equipo asignado y devolución después de una intervención aceptada.
-- [ ] 4.4 Extender `corregir` a asignación, devolución y baja de equipo asignado:
+- [x] 4.1 Crear `Asignacion` como `ModeloDominio` según design D2: `tipo_cierre`, CHECK `termino >= inicio`, CHECK de coherencia entre `termino` y `tipo_cierre`, extensión `btree_gist` y `ExclusionConstraint` con condición `anulada = false`. Agregar en la misma migración la FK `Evento.asignacion`. Verificar con pruebas: la inserción superpuesta directa es rechazada por la base; las asignaciones contiguas y las anuladas superpuestas se aceptan; una asignación cerrada sin `tipo_cierre` es rechazada; la migración es reversible.
+- [x] 4.2 Implementar la operación `asignar` desde cualquier estado: empresa de uso validada contra los vínculos vigentes y copiada; ticket opcional, salvo obligatorio si el equipo está `de baja`; cierre inferido de la asignación abierta (design D7); `estado_previo` y `asignacion_cerrada` en `datos`; coherencia temporal y paso a `asignado`. Verificar con pruebas de los escenarios de `asignaciones` y `equipos`: entrega, empresa no vinculada, vínculo eliminado después, reemplazo con ticket, asignación de un equipo devuelto, devolución nunca avisada, nueva asignación anterior a la abierta, recuperación por asignación y recuperación sin ticket.
+- [x] 4.3 Implementar la operación `registrar_devolucion` (cierra la asignación abierta con `tipo_cierre = 'devolucion'`, término no anterior al inicio, paso a `devuelto`) y extender la baja a equipos `asignados` (cierre por baja con la fecha de la baja). Verificar con pruebas: devolución registrada tarde (fecha efectiva y de registro distintas), devolución anterior al inicio rechazada, devolución de un equipo en stock rechazada, robo de equipo asignado y devolución después de una intervención aceptada.
+- [x] 4.4 Extender `corregir` a asignación, devolución y baja de equipo asignado:
   - asignación: rectificación de persona, empresa, inicio o ticket; anulación solo si está abierta, con vuelta al estado previo y reapertura de la asignación cerrada por inferencia;
   - devolución: rectificación de fecha, y anulación solo si es el último evento de ciclo;
   - baja de un equipo asignado: anulación que reabre la asignación.
 
   Verificar con pruebas de los escenarios de corrección de asignación, devolución y ciclo de vida, y de "Rectificar inicio con superposición".
-- [ ] 4.5 Agregar las nuevas operaciones a la prueba parametrizada de un evento por operación y actualizar `docs/modelo-datos.md`. Verificar: `pytest` pasa y la documentación cubre asignación y devolución.
-- [ ] 4.6 Commit del hito "asignaciones". Verificar: lint, formato y `pytest` en verde.
+- [x] 4.5 Agregar las nuevas operaciones a la prueba parametrizada de un evento por operación y actualizar `docs/modelo-datos.md`. Verificar: `pytest` pasa y la documentación cubre asignación y devolución.
+- [x] 4.6 Commit del hito "asignaciones". Verificar: lint, formato y `pytest` en verde.
 
 ## 5. Hito: capa de consulta
 

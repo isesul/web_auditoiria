@@ -24,10 +24,12 @@ from apps.historial.models import (
     TipoEvento,
 )
 from apps.inventario.models import (
+    Asignacion,
     Equipo,
     EstadoCiclo,
     EstadoIdentidad,
     IdentificadorObservado,
+    TipoCierre,
     TipoEquipo,
     TipoIdentificador,
     ValorIdentificadorInvalido,
@@ -65,6 +67,8 @@ __all__ = [
     "reingresar",
     "registrar_intervencion",
     "registrar_comentario",
+    "asignar",
+    "registrar_devolucion",
     "corregir",
 ]
 
@@ -198,9 +202,13 @@ def _validar_fecha(fecha, equipo=None, *, ciclo=False) -> None:
             )
 
 
-def asignacion_abierta(equipo):
-    """Asignación abierta del equipo; se define junto con el modelo de asignaciones."""
-    return None
+def asignacion_abierta(equipo) -> Asignacion | None:
+    """Asignación abierta y no anulada del equipo, bloqueada para modificarla."""
+    return (
+        Asignacion._todos.select_for_update()
+        .filter(equipo=equipo, termino__isnull=True, anulada=False)
+        .first()
+    )
 
 
 def empresa_atribuida_de_equipo(equipo):
@@ -616,9 +624,22 @@ def marcar_preparado(equipo: Equipo, *, fecha_efectiva: date, actor: Actor) -> E
     return equipo
 
 
-def _cerrar_asignacion_por_baja(equipo, fecha):
-    """Se completa junto con el modelo de asignaciones."""
-    raise ReglaDeDominio("La baja de un equipo asignado aún no está disponible.")
+def _cerrar_asignacion(asignacion: Asignacion, termino: date, tipo_cierre: str) -> None:
+    if termino < asignacion.inicio:
+        raise ReglaDeDominio(
+            f"El término no puede ser anterior al inicio de la asignación ({asignacion.inicio})."
+        )
+    asignacion.termino = termino
+    asignacion.tipo_cierre = tipo_cierre
+    _guardar(asignacion)
+
+
+def _cerrar_asignacion_por_baja(equipo, fecha) -> int | None:
+    abierta = asignacion_abierta(equipo)
+    if abierta is None:
+        return None
+    _cerrar_asignacion(abierta, fecha, TipoCierre.BAJA)
+    return abierta.pk
 
 
 @operacion
@@ -661,6 +682,95 @@ def reingresar(equipo: Equipo, *, ticket: str, fecha_efectiva: date, actor: Acto
         ticket=ticket,
     )
     return equipo
+
+
+# --- Asignaciones -----------------------------------------------------------------
+
+
+def _validar_empresa_de_uso(persona_id, empresa_id) -> None:
+    if not VinculoPersonaEmpresa._todos.filter(
+        persona_id=persona_id, empresa_id=empresa_id
+    ).exists():
+        raise ReglaDeDominio("La persona no está vinculada a la empresa de uso indicada.")
+
+
+@operacion
+def asignar(
+    equipo: Equipo,
+    persona: Persona,
+    empresa_uso: Empresa,
+    *,
+    fecha_efectiva: date,
+    actor: Actor,
+    ticket: str | None = None,
+) -> Asignacion:
+    """Entrega física del equipo a una persona, desde cualquier estado.
+
+    Si el equipo sigue asignado a otra persona, esa asignación se cierra con término
+    inferido en la fecha de la nueva. Desde `de baja` se exige ticket (recuperación).
+    """
+    ticket = _validar_ticket(ticket)
+    equipo = _bloquear(equipo)
+    if equipo.estado_ciclo == EstadoCiclo.DE_BAJA and ticket is None:
+        raise ReglaDeDominio("Recuperar un equipo de baja exige la clave del ticket de Jira.")
+    _validar_empresa_de_uso(persona.pk, empresa_uso.pk)
+    _validar_fecha(fecha_efectiva, equipo, ciclo=True)
+    previo = equipo.estado_ciclo
+    cerrada = asignacion_abierta(equipo)
+    if cerrada is not None:
+        if fecha_efectiva < cerrada.inicio:
+            raise ReglaDeDominio(
+                f"La nueva asignación no puede empezar antes que la abierta ({cerrada.inicio})."
+            )
+        _cerrar_asignacion(cerrada, fecha_efectiva, TipoCierre.INFERIDO)
+    nueva = Asignacion(
+        equipo=equipo,
+        persona=persona,
+        empresa_uso=empresa_uso,
+        inicio=fecha_efectiva,
+        ticket=ticket,
+    )
+    _guardar(nueva)
+    equipo.estado_ciclo = EstadoCiclo.ASIGNADO
+    equipo.save()
+    registrar_evento(
+        TipoEvento.ASIGNACION,
+        actor=actor,
+        fecha_efectiva=fecha_efectiva,
+        equipo=equipo,
+        persona=persona,
+        empresa=empresa_uso,
+        ticket=ticket,
+        asignacion=nueva,
+        datos={
+            "estado_previo": previo,
+            "asignacion_cerrada": cerrada.pk if cerrada is not None else None,
+        },
+    )
+    return nueva
+
+
+@operacion
+def registrar_devolucion(equipo: Equipo, *, fecha_efectiva: date, actor: Actor) -> Asignacion:
+    equipo = _bloquear(equipo)
+    abierta = asignacion_abierta(equipo)
+    if equipo.estado_ciclo != EstadoCiclo.ASIGNADO or abierta is None:
+        raise ReglaDeDominio("Solo se registra la devolución de un equipo asignado.")
+    _validar_fecha(fecha_efectiva, equipo, ciclo=True)
+    _cerrar_asignacion(abierta, fecha_efectiva, TipoCierre.DEVOLUCION)
+    equipo.estado_ciclo = EstadoCiclo.DEVUELTO
+    equipo.save()
+    registrar_evento(
+        TipoEvento.DEVOLUCION,
+        actor=actor,
+        fecha_efectiva=fecha_efectiva,
+        equipo=equipo,
+        persona=abierta.persona,
+        empresa=abierta.empresa_uso,
+        asignacion=abierta,
+        datos={"estado_previo": EstadoCiclo.ASIGNADO},
+    )
+    return abierta
 
 
 # --- Intervenciones y comentarios ---------------------------------------------------
@@ -830,14 +940,27 @@ RESULTADO_DE_CICLO = {
 }
 
 
-def _reabrir_asignacion(asignacion_id):
-    """Se completa junto con el modelo de asignaciones."""
-    raise ReglaDeDominio("La reapertura de asignaciones aún no está disponible.")
+def _reabrir_asignacion(asignacion_id, *, tipo_cierre: str) -> Asignacion:
+    asignacion = Asignacion._todos.select_for_update().get(pk=asignacion_id)
+    if asignacion.anulada or asignacion.tipo_cierre != tipo_cierre:
+        raise ReglaDeDominio(
+            "La asignación cerrada por este evento ya cambió; no se puede reabrir."
+        )
+    asignacion.termino = None
+    asignacion.tipo_cierre = None
+    _guardar(asignacion)
+    return asignacion
+
+
+def _ajustar_termino(asignacion_id, nueva_fecha: date, *, tipo_cierre: str) -> None:
+    asignacion = Asignacion._todos.select_for_update().get(pk=asignacion_id)
+    if asignacion.tipo_cierre != tipo_cierre:
+        raise ReglaDeDominio("La asignación cerrada por este evento ya cambió.")
+    _cerrar_asignacion(asignacion, nueva_fecha, tipo_cierre)
 
 
 def _ajustar_termino_por_baja(asignacion_id, nueva_fecha):
-    """Se completa junto con el modelo de asignaciones."""
-    raise ReglaDeDominio("El ajuste de asignaciones aún no está disponible.")
+    _ajustar_termino(asignacion_id, nueva_fecha, tipo_cierre=TipoCierre.BAJA)
 
 
 def _corregir_ciclo(original, forma, valores):
@@ -848,7 +971,7 @@ def _corregir_ciclo(original, forma, valores):
         if equipo.estado_ciclo != RESULTADO_DE_CICLO[original.subtipo]:
             raise ReglaDeDominio("El estado del equipo no coincide con este evento.")
         if original.datos.get("asignacion_cerrada"):
-            _reabrir_asignacion(original.datos["asignacion_cerrada"])
+            _reabrir_asignacion(original.datos["asignacion_cerrada"], tipo_cierre=TipoCierre.BAJA)
         equipo.estado_ciclo = original.datos["estado_previo"]
         equipo.save()
         return {}
@@ -900,8 +1023,74 @@ def _no_corregible(original, forma, valores):
     )
 
 
+def _pk(valor):
+    return valor.pk if isinstance(valor, models.Model) else valor
+
+
+def _corregir_asignacion(original, forma, valores):
+    asignacion = Asignacion._todos.select_for_update().get(pk=original.asignacion_id)
+    equipo = original.equipo
+    if forma == FormaCorreccion.ANULACION:
+        if asignacion.termino is not None:
+            raise ReglaDeDominio(
+                "La asignación ya está cerrada; anula primero el evento que la cerró."
+            )
+        asignacion.anulada = True
+        _guardar(asignacion)
+        if original.datos.get("asignacion_cerrada"):
+            _reabrir_asignacion(
+                original.datos["asignacion_cerrada"], tipo_cierre=TipoCierre.INFERIDO
+            )
+        equipo.estado_ciclo = original.datos["estado_previo"]
+        equipo.save()
+        return {}
+
+    resultado = _rectificacion(
+        original, valores, {"persona", "empresa_uso", "fecha_efectiva", "ticket"}
+    )
+    persona_id = _pk(valores.get("persona", asignacion.persona_id))
+    empresa_id = _pk(valores.get("empresa_uso", asignacion.empresa_uso_id))
+    if "persona" in valores or "empresa_uso" in valores:
+        _validar_empresa_de_uso(persona_id, empresa_id)
+    asignacion.persona_id, asignacion.empresa_uso_id = persona_id, empresa_id
+    resultado["valores"].update({"persona": persona_id, "empresa_uso": empresa_id})
+    if "ticket" in valores:
+        asignacion.ticket = resultado["valores"]["ticket"] = _validar_ticket(valores["ticket"])
+    if "fecha_efectiva" in valores:
+        nueva = valores["fecha_efectiva"]
+        _validar_fecha_en_ciclo(original, nueva)
+        if asignacion.termino is not None and nueva > asignacion.termino:
+            raise ReglaDeDominio("El inicio no puede quedar después del término de la asignación.")
+        asignacion.inicio = nueva
+        if original.datos.get("asignacion_cerrada"):
+            # La asignación cerrada por inferencia termina donde empieza esta.
+            _ajustar_termino(
+                original.datos["asignacion_cerrada"], nueva, tipo_cierre=TipoCierre.INFERIDO
+            )
+    _guardar(asignacion)
+    return resultado
+
+
+def _corregir_devolucion(original, forma, valores):
+    asignacion = Asignacion._todos.select_for_update().get(pk=original.asignacion_id)
+    equipo = original.equipo
+    if forma == FormaCorreccion.ANULACION:
+        if not _es_ultimo_de_ciclo(original) or equipo.estado_ciclo != EstadoCiclo.DEVUELTO:
+            raise ReglaDeDominio("Solo se anula la devolución si es el último cambio de ciclo.")
+        _reabrir_asignacion(asignacion.pk, tipo_cierre=TipoCierre.DEVOLUCION)
+        equipo.estado_ciclo = EstadoCiclo.ASIGNADO
+        equipo.save()
+        return {}
+    resultado = _rectificacion(original, valores, {"fecha_efectiva"})
+    _validar_fecha_en_ciclo(original, valores["fecha_efectiva"])
+    _ajustar_termino(asignacion.pk, valores["fecha_efectiva"], tipo_cierre=TipoCierre.DEVOLUCION)
+    return resultado
+
+
 CORRECTORES = {
     TipoEvento.ALTA: _no_corregible,
+    TipoEvento.ASIGNACION: _corregir_asignacion,
+    TipoEvento.DEVOLUCION: _corregir_devolucion,
     TipoEvento.ACTUALIZACION_DATOS: _corregir_actualizacion,
     TipoEvento.CAMBIO_ESTADO_IDENTIDAD: _corregir_estado_identidad,
     TipoEvento.CAMBIO_VINCULO: _corregir_vinculo,
@@ -929,13 +1118,7 @@ def corregir(
         raise ReglaDeDominio("El evento ya está anulado.")
     if original.equipo_id is not None:
         original.equipo = _bloquear(original.equipo)
-    corrector = CORRECTORES.get(original.tipo)
-    if corrector is None:
-        raise ReglaDeDominio(f"Los eventos de tipo {original.tipo} aún no se pueden corregir.")
-    datos = corrector(original, forma, valores or {})
-    relaciones = {}
-    if hasattr(original, "asignacion_id"):
-        relaciones["asignacion_id"] = original.asignacion_id
+    datos = CORRECTORES[original.tipo](original, forma, valores or {})
     return registrar_evento(
         TipoEvento.CORRECCION,
         actor=actor,
@@ -943,9 +1126,9 @@ def corregir(
         equipo=original.equipo,
         persona=original.persona,
         empresa=original.empresa,
+        asignacion_id=original.asignacion_id,
         corrige=original,
         forma_correccion=forma,
         motivo=motivo.strip(),
         datos=datos,
-        **relaciones,
     )

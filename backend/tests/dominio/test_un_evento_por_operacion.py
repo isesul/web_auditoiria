@@ -9,18 +9,23 @@ from datetime import date
 import pytest
 
 from apps.dominio import operaciones as op
-from apps.dominio.escritura import habilitar_escritura
 from apps.historial.models import Evento
+from apps.inventario.models import Asignacion
 
 pytestmark = pytest.mark.django_db
 D = date(2026, 2, 1)
 
 
-def _devuelto(equipo):
-    with habilitar_escritura():
-        equipo.estado_ciclo = "devuelto"
-        equipo.save()
-    return equipo
+def _asignado(c):
+    op.asignar(
+        c.equipo, _persona_vinculada(c.actor, c.empresa), c.empresa, fecha_efectiva=D, actor=c.actor
+    )
+    return c.equipo
+
+
+def _devuelto(c):
+    op.registrar_devolucion(_asignado(c), fecha_efectiva=D, actor=c.actor)
+    return c.equipo
 
 
 def _de_baja(equipo, actor):
@@ -113,7 +118,9 @@ CASOS = {
         "cambio_estado_identidad",
     ),
     "marcar_preparado": (
-        lambda c: lambda: op.marcar_preparado(_devuelto(c.equipo), fecha_efectiva=D, actor=c.actor),
+        lambda c: (lambda e: lambda: op.marcar_preparado(e, fecha_efectiva=D, actor=c.actor))(
+            _devuelto(c)
+        ),
         "cambio_ciclo",
     ),
     "dar_de_baja": (
@@ -139,6 +146,18 @@ CASOS = {
             lambda: op.registrar_comentario(c.equipo, texto="x", fecha_efectiva=D, actor=c.actor)
         ),
         "comentario",
+    ),
+    "asignar": (
+        lambda c: (
+            lambda p: lambda: op.asignar(c.equipo, p, c.empresa, fecha_efectiva=D, actor=c.actor)
+        )(_persona_vinculada(c.actor, c.empresa)),
+        "asignacion",
+    ),
+    "registrar_devolucion": (
+        lambda c: (lambda e: lambda: op.registrar_devolucion(e, fecha_efectiva=D, actor=c.actor))(
+            _asignado(c)
+        ),
+        "devolucion",
     ),
     "corregir": (
         lambda c: (
@@ -170,13 +189,17 @@ def test_cada_operacion_deja_un_evento(nombre, actor, empresa_a, equipo):
     assert [e.tipo for e in nuevos] == [tipo_esperado]
 
 
-def test_falla_al_guardar_el_evento(monkeypatch, equipo, actor):
+def test_falla_al_guardar_el_evento(monkeypatch, equipo, actor, empresa_a):
+    """Escenario de la spec: una asignación válida cuyo evento no se puede guardar."""
+    persona = _persona_vinculada(actor, empresa_a)
+
     def fallar(self, *args, **kwargs):
         raise RuntimeError("falla simulada del guardado del evento")
 
     monkeypatch.setattr(Evento, "save", fallar)
     with pytest.raises(RuntimeError, match="falla simulada"):
-        op.dar_de_baja(equipo, ticket="STE-1", fecha_efectiva=D, actor=actor)
+        op.asignar(equipo, persona, empresa_a, fecha_efectiva=D, actor=actor)
     monkeypatch.undo()
     equipo.refresh_from_db()
     assert equipo.estado_ciclo == "en_stock"
+    assert not Asignacion._todos.filter(equipo=equipo).exists()
