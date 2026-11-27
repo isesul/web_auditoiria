@@ -2,6 +2,8 @@
 services:
   db:
     image: postgres:18
+    # Vuelve solo cuando arranca el daemon (por ejemplo, tras un reinicio de WSL).
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?definir POSTGRES_USER en .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD en .env}

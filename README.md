@@ -85,6 +85,34 @@ go vet ./...
 
 No hay CI: corre estos comandos antes de cada commit.
 
+## Problemas frecuentes en local
+
+### Postgres no responde tras un reinicio de WSL
+
+**Síntoma:** Django tarda varios minutos y termina con `connection timeout expired`, o `docker` responde `failed to connect to the docker API at unix:///var/run/docker.sock`.
+
+**Causa:** WSL apaga o reinicia la distribución cuando queda inactiva. Si el servicio de Docker no está habilitado en systemd, al volver no hay daemon y, por lo tanto, tampoco Postgres.
+
+**Diagnóstico (dentro de la distribución WSL):**
+
+```sh
+docker info --format '{{.ServerVersion}}'   # error = daemon detenido
+docker compose ps db                        # vacío o "exited" = Postgres detenido
+```
+
+**Solución:**
+
+```sh
+sudo systemctl start docker     # solo esta vez
+docker compose up -d --wait     # levanta Postgres y espera a que esté healthy
+```
+
+Para no repetirlo, habilita Docker una sola vez. Junto con `restart: unless-stopped` en `docker-compose.yml`, Postgres vuelve solo cada vez que arranca la distribución:
+
+```sh
+sudo systemctl enable --now docker
+```
+
 ## Agente
 
 ```sh

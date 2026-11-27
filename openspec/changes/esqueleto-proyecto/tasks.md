@@ -8,6 +8,7 @@
 ## 2. Postgres de desarrollo
 
 - [x] 2.1 Crear `docker-compose.yml` con `postgres:18`, puerto solo en `127.0.0.1`, volumen nombrado y credenciales desde `.env`. Verificar: `docker compose up -d` y `docker compose exec db psql -U <usuario> -c "select version()"` responde con PostgreSQL 18.
+- [x] 2.2 Agregar `restart: unless-stopped` al servicio `db` para que el contenedor vuelva solo cuando arranque el daemon de Docker tras un reinicio de WSL. Verificar: `docker compose config` muestra la política y, tras `docker compose up -d`, `docker inspect` reporta `unless-stopped`.
 
 ## 3. Proyecto Django y configuración
 
@@ -33,6 +34,7 @@
 
 - [x] 7.1 Escribir `README.md` de desarrollo: requisitos, copia de `.env`, compose, `uv sync`, migraciones, Tailwind, pruebas, lint y alternativa sin Docker. Verificar: seguir el README desde un clon limpio deja el servidor corriendo y `pytest` en verde.
 - [x] 7.2 Escribir `docs/operacion.md` con respaldo (`pg_dump` en formato custom y en SQL plano), restauración (`pg_restore` sobre una base vacía) y verificación posterior. Dejar reservada la sección del respaldo de la llave de BitLocker. Verificar: ejecutar el procedimiento contra el Postgres de desarrollo y confirmar que la base restaurada tiene las mismas migraciones aplicadas.
+- [x] 7.3 Agregar al README la sección "Problemas frecuentes en local": cuando WSL reinicia la distribución y el daemon de Docker no arranca solo, hay que diagnosticarlo (`docker info`, `docker compose ps`) y resolverlo (`sudo systemctl start docker`, o `enable --now` para dejarlo permanente, y luego `docker compose up -d --wait`). Incluir el síntoma en Django (`connection timeout expired`). Verificar: los comandos documentados, ejecutados en AlmaLinux, levantan `db` en estado healthy.
 
 ## Workflow follow-up
 

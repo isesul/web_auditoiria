@@ -122,6 +122,7 @@ El procedimiento se valida contra el Postgres de desarrollo.
 - **[Riesgo] Las versiones fijadas envejecen** (Postgres, HTMX, Tailwind). → **Mitigación:** cada versión queda en un único lugar (compose, `VERSION`, script), así que actualizar es un cambio de una línea.
 - **[Riesgo] `docker compose` no está disponible en todas las máquinas Windows.** → **Mitigación:** el README documenta cómo apuntar `DATABASE_URL` a un Postgres local instalado.
 - **[Trade-off] Un solo módulo de settings.** No permite comportamientos distintos por entorno más allá de las variables. → **Mitigación:** es intencional; si hace falta, se agregará en el cambio de despliegue.
+- **[Riesgo] WSL apaga o reinicia la distribución por inactividad.** Si Docker no está habilitado en systemd, al volver no hay daemon ni Postgres, y Django falla con `connection timeout expired` después de esperar varios minutos. → **Mitigación:** `restart: unless-stopped` en el servicio `db`, para que vuelva junto con el daemon; y una sección del README con el diagnóstico y `sudo systemctl enable --now docker`, que cada desarrollador ejecuta una vez.
 - **[Riesgo] Scripts que solo funcionan en un shell.** El equipo usa Windows, pero algunas herramientas asumen sh. → **Mitigación:** los scripts tienen versión PowerShell y versión sh.
 
 ## Migration Plan
