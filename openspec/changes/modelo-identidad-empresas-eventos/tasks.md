@@ -10,10 +10,10 @@ Cada hito termina con un commit propio. Las pruebas usan solo el fixture transac
 
 ## 2. Hito: equipos e identificadores
 
-- [ ] 2.1 Crear la app `apps/inventario` con `Equipo` según design D2: UUID, etiqueta única, tipo, marca, modelo, fechas opcionales con CHECK, propietaria nula, `estado_ciclo` y `estado_identidad` con CHECK. Verificar: la migración aplica y `\d inventario_equipo` muestra los CHECK.
-- [ ] 2.2 Agregar en una migración la secuencia `inventario_etiqueta_seq` con reverso, y la función de dominio que obtiene la siguiente etiqueta `INV-%06d` (design D3). Verificar con pruebas: dos llamadas dan etiquetas crecientes, una etiqueta duplicada es rechazada por la base, y la migración se revierte y se vuelve a aplicar sin errores.
-- [ ] 2.3 Crear `IdentificadorObservado` con su normalización por tipo, el índice único parcial de vigentes (excepto MAC) y el índice `(tipo, valor)`. Verificar con pruebas: un segundo serial vigente es rechazado por la base; dos MAC vigentes y el mismo UUID de BIOS en dos equipos se aceptan; las variantes de formato de una MAC se normalizan al mismo valor.
-- [ ] 2.4 Commit del hito "equipos e identificadores". Verificar: lint, formato y `pytest` en verde.
+- [x] 2.1 Crear la app `apps/inventario` con `Equipo` según design D2: UUID, etiqueta única, tipo, marca, modelo, fechas opcionales con CHECK, propietaria nula, `estado_ciclo` y `estado_identidad` con CHECK. Verificar: la migración aplica y `\d inventario_equipo` muestra los CHECK.
+- [x] 2.2 Agregar en una migración la secuencia `inventario_etiqueta_seq` con reverso, y la función de dominio que obtiene la siguiente etiqueta `INV-%06d` (design D3). Verificar con pruebas: dos llamadas dan etiquetas crecientes, una etiqueta duplicada es rechazada por la base, y la migración se revierte y se vuelve a aplicar sin errores.
+- [x] 2.3 Crear `IdentificadorObservado` con su normalización por tipo, el índice único parcial de vigentes (excepto MAC) y el índice `(tipo, valor)`. Verificar con pruebas: un segundo serial vigente es rechazado por la base; dos MAC vigentes y el mismo UUID de BIOS en dos equipos se aceptan; las variantes de formato de una MAC se normalizan al mismo valor.
+- [x] 2.4 Commit del hito "equipos e identificadores". Verificar: lint, formato y `pytest` en verde.
 
 ## 3. Hito: eventos e inmutabilidad
 
